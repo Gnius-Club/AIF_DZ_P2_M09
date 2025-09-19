@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Pescadores de la Verdad: El Océano de Contenido</title>
+<style>
+  :root{
+    --bg1:#002b55; --bg2:#005d96; --bg3:#00a6ff;
+    --ink:#0b1630; --sea:#0b2e4f; --foam:#e9f7ff; --ok:#2ecc71; --warn:#ffcc00; --bad:#ff4d4f; --accent:#00d0ff;
+    --panel:#0d1b2aee; --white:#ffffff; --muted:#bcd7ff;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%;margin:0;font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif;color:#fff;background:linear-gradient(180deg,var(--bg1),var(--bg2) 40%,var(--bg3));overflow:hidden}
+  #game{position:relative;width:100%;height:100%}
+  /* Animated water layer */
+  #water{
+    position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(60vmax 30vmax at -10% -10%, #ffffff10 0 30%, transparent 31%),
+      radial-gradient(50vmax 20vmax at 110% -20%, #ffffff15 0 30%, transparent 31%),
+      linear-gradient(180deg,#ffffff10,#00000000);
+    mix-blend-mode:screen;
+    animation: waterShift 8s ease-in-out infinite alternate;
+  }
+  @keyframes waterShift{
+    from{filter:hue-rotate(0deg) brightness(1)}
+    to{filter:hue-rotate(-10deg) brightness(1.05)}
+  }
+
+  /* HUD */
+  #hud{
+    position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:.5rem;
+    padding:.5rem .75rem;background:linear-gradient(180deg,#0008,#0000);
+    font-weight:700; z-index:50
+  }
+  .hud-box{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+  .pill{background:#0008;border:2px solid #fff2;border-radius:999px;padding:.4rem .7rem;display:flex;gap:.4rem;align-items:center}
+  .pill b{font-size:1.05rem}
+  .btn{
+    background:var(--accent);color:#00273f;border:none;border-radius:14px;
+    font-size:1rem;font-weight:800;padding:.55rem .9rem;box-shadow:0 4px 0 #0087b3, 0 0 0 3px #ffffff20 inset;
+    transition:.15s transform; cursor:pointer
+  }
+  .btn:active{transform:translateY(2px)}
+  .btn.big{font-size:1.25rem;padding:.8rem 1.1rem;border-radius:18px}
+  .btn.ghost{background:#ffffff15;color:#fff;box-shadow:0 0 0 2px #ffffff30 inset}
+  .btn.ok{background:var(--ok);box-shadow:0 4px 0 #1b9a57}
+  .btn.bad{background:var(--bad);box-shadow:0 4px 0 #ba2f31}
+
+  /* Surface: titles that move */
+  #surface{position:absolute;inset:0;z-index:10}
+  .fish{
+    position:absolute;top:10%;left:0;transform:translate(-50%,0);
+    background:var(--foam);color:#04263f;border:3px solid #ffffff; border-radius:16px; padding:.35rem .55rem;
+    font-weight:900; font-size: clamp(16px,2.6vw,22px); letter-spacing:.2px; box-shadow:0 6px 0 #00000020, 0 0 0 3px #0ff2 inset;
+    user-select:none; touch-action:manipulation;
+    display:flex;gap:.45rem;align-items:center; white-space:nowrap;
+    animation: bob 2.5s ease-in-out infinite;
+  }
+  @keyframes bob{from{transform:translateY(-1px)} 50%{transform:translateY(3px)} to{transform:translateY(-1px)}}
+  .fish .shadow{
+    position:absolute;left:50%;top:100%;width:80px;height:18px;transform:translate(-50%,-2px);
+    background:#00000035;filter:blur(6px);border-radius:50%;
+    z-index:-1;
+  }
+  .badge{display:none;background:#111a;border-radius:10px;padding:.1rem .4rem;color:#fff;font-size:.75rem;border:1px solid #ffffff55}
+  .fish[data-hint="true"] .badge{display:inline-block}
+  .fish.suspicious{outline:4px dashed #ffd54a}
+  .fish.fast{box-shadow:0 0 8px 2px #00ffffaa, inset 0 0 0 3px #aaffff}
+  .fish.small{font-size: clamp(14px,2.2vw,18px); padding:.25rem .45rem}
+
+  /* Glossary */
+  #glossary{
+    position:absolute;right:.5rem;top:60px;z-index:40;max-width:280px;
+    background:#0008;padding:.6rem;border-radius:12px;border:2px solid #ffffff30;backdrop-filter: blur(4px);
+  }
+  #glossary h3{margin:.2rem 0 .5rem 0;font-size:1rem}
+  #glossary ul{margin:.2rem 0;padding-left:1.1rem;font-size:.9rem}
+  #glossaryToggle{position:absolute;right:.5rem;top: .5rem;z-index:60}
+
+  /* Panels (briefing, decision, results, events) */
+  .panel{
+    position:absolute;inset:0;display:none;place-items:center;z-index:100;background:linear-gradient(180deg,#061221ee,#061221bb 40%,#061221ee);
+    padding:1rem; text-align:center;
+  }
+  .panel .card{
+    width:min(980px,96vw);max-height:86vh;overflow:auto;padding:1rem;border-radius:18px;background:var(--panel);
+    border:2px solid #ffffff22; box-shadow: 0 10px 40px #0008;
+  }
+  .panel h1,.panel h2{margin:.2rem 0 .6rem 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+  .tip{background:#ffffff10;border:1px solid #ffffff30;border-radius:14px;padding:.6rem}
+  .hero{font-size:clamp(28px,4.8vw,48px);line-height:1.05}
+  .subtitle{font-size:clamp(16px,2.6vw,22px);color:#d3edff}
+  .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;justify-content:center}
+
+  /* Decision sheet */
+  #decision .title{font-size: clamp(18px,3.6vw,30px);font-weight:900;background:#082840;border-radius:14px;padding:.5rem .8rem;border:2px solid #00ffff60}
+  #decision .hints{display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0}
+  .hint{background:#0f2a3f;border:1px solid #00d0ff55;border-radius:10px;padding:.25rem .5rem;font-size:.9rem}
+  .big-actions{display:flex;gap:.7rem;flex-wrap:wrap;justify-content:center;margin-top:.6rem}
+  .big-actions .btn{font-size:clamp(18px,3.6vw,28px); padding:.7rem 1rem}
+
+  /* Captain bubble */
+  #captain{
+    position:absolute;left:.5rem;bottom:.5rem;z-index:60;display:flex;gap:.5rem;align-items:flex-end
+  }
+  .pelican{font-size:46px;filter: drop-shadow(0 6px 0 #0006)}
+  .bubble{max-width:min(56ch,70vw);background:#ffffffee;color:#08233a;border-radius:14px;padding:.5rem .7rem;border:3px solid #08233a;font-weight:800}
+  .bubble small{display:block;color:#304b67;font-weight:700}
+
+  /* Feedback particles */
+  .confetti{position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none}
+  .ripple{
+    position:absolute;border:3px solid #aaf; border-radius:999px; opacity:.7; pointer-events:none; width:20px;height:20px;
+    transform:translate(-50%,-50%) scale(1); animation: ripple 700ms ease-out forwards
+  }
+  @keyframes ripple{to{opacity:0; transform:translate(-50%,-50%) scale(6)}}
+
+  /* Pause banner */
+  #paused{
+    position:absolute;inset:0;z-index:90;display:none;place-items:center;background:#00000066;font-size:clamp(24px,4vw,48px);font-weight:900
+  }
+
+  /* Responsive tweaks */
+  @media (max-width: 820px){
+    #glossary{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="game" aria-live="polite">
+  <div id="water"></div>
+
+  <!-- HUD -->
+  <div id="hud" role="toolbar" aria-label="Marcadores">
+    <div class="hud-box">
+      <div class="pill" id="timePill">⏳ <b id="time">75</b>s</div>
+      <div class="pill">🕸️ Red: <b id="good">0</b>/10</div>
+      <div class="pill">🗑️ Basura: <b id="trash">0</b>/5</div>
+      <div class="pill">🔥 Racha: <b id="streak">0</b></div>
+      <div class="pill">⭐ Pts: <b id="score">0</b></div>
+    </div>
+    <div class="hud-box">
+      <button id="powerLupa" class="btn ghost" disabled title="🔎 Caña con Lupa (8s)">🔎 Lupa (0)</button>
+      <button id="soundToggle" class="btn ghost" title="Silenciar/activar sonidos">🔊</button>
+      <button id="voiceToggle" class="btn ghost" title="Activar voz del Capitán">🗣️</button>
+      <button id="pauseBtn" class="btn">⏸️</button>
+    </div>
+  </div>
+
+  <button id="glossaryToggle" class="btn ghost">ℹ️ Señales</button>
+  <aside id="glossary" aria-label="Glosario de señales">
+    <h3>Señales de Persuasión 📣</h3>
+    <ul>
+      <li><b>URGENCIA</b>: “¡Último día!”, temporizadores.</li>
+      <li><b>MAYÚSCULAS/Exceso de !</b> y promesas imposibles.</li>
+      <li><b>Patrocinado</b> o “código de descuento”.</li>
+      <li><b>Emoción fuerte</b>: tristeza 😢 o miedo para persuadir.</li>
+      <li><b>Producto oculto</b> en consejos de influencer.</li>
+    </ul>
+    <p class="subtitle">Regla de oro: <b>lee el cebo antes de pescar</b>.</p>
+  </aside>
+
+  <!-- Moving titles layer -->
+  <div id="surface" aria-label="Superficie del océano con títulos"></div>
+
+  <!-- Pause overlay -->
+  <div id="paused">⏸️ Pausa — pulsa Espacio para seguir</div>
+
+  <!-- Captain -->
+  <div id="captain" aria-live="polite">
+    <div class="pelican">🦩</div>
+    <div class="bubble">
+      <div id="capText">¡Soy el Capitán Sabio! Aprende a distinguir peces de sabiduría de anzuelos engañosos.</div>
+      <small>Voz: <span id="voiceState">apagada</span></small>
+    </div>
+  </div>
+
+  <!-- Briefing -->
+  <section id="briefing" class="panel" role="dialog" aria-modal="true">
+    <div class="card">
+      <h1 class="hero">Pescadores de la Verdad</h1>
+      <p class="subtitle">Publicidad y persuasión: ¿información o gancho comercial?</p>
+      <div class="grid2">
+        <div class="tip">
+          <h2>Panel 1</h2>
+          <p>📚 <b>Peces de la Sabiduría</b>: información o entretenimiento válido.</p>
+          <p>💰 <b>Peces de la Persuasión</b>: anuncios, clickbait, ganchos de venta.</p>
+        </div>
+        <div class="tip">
+          <h2>Panel 2</h2>
+          <p>¿Qué es <b>clickbait</b>?</p>
+          <p>🔺 Títulos exagerados, MUCHAS MAYÚSCULAS, “NO LO CREERÁS”, urgencia.</p>
+          <p>🏷️ “Patrocinado”, códigos de descuento.</p>
+        </div>
+        <div class="tip">
+          <h2>Panel 3</h2>
+          <p>Regla de oro: <b>Lee el cebo antes de pescar</b>.</p>
+          <p>Decide: <span class="hint">PESCAR 🎣</span> o <span class="hint">DEJAR PASAR 🌊</span>.</p>
+        </div>
+        <div class="tip">
+          <h2>Controles</h2>
+          <p>Toque/Clic en un título → Tarjeta grande → Elige 🎣 o 🌊.</p>
+          <p>Teclado: <b>1</b> = 🎣, <b>2</b> = 🌊, <b>Espacio</b> = pausa, <b>R</b> = reintentar.</p>
+        </div>
+      </div>
+      <div class="row" style="margin-top:.6rem">
+        <button id="startBtn" class="btn big ok">¡A pescar!</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Decision panel -->
+  <section id="decision" class="panel" role="dialog" aria-modal="true" aria-label="Decisión sobre el pez">
+    <div class="card">
+      <div class="title" id="decTitle">Título</div>
+      <div class="hints" id="decHints"></div>
+      <div id="decIcons" class="subtitle">📚 informativo · 💰 comercial · 🎭 emocional</div>
+      <div class="big-actions">
+        <button class="btn big ok" id="btnPescar">PESCAR 🎣</button>
+        <button class="btn big bad" id="btnDejar">DEJAR PASAR 🌊</button>
+      </div>
+      <div style="margin-top:.5rem" id="decNote" class="subtitle"></div>
+    </div>
+  </section>
+
+  <!-- Pop-up Ad Event -->
+  <section id="popupAd" class="panel" role="dialog" aria-modal="true" aria-label="Oferta publicitaria">
+    <div class="card">
+      <h2 class="hero">¡OFERTA FLASH! ⏰💥</h2>
+      <p class="subtitle">70% OFF en <b>Ultra Bebida Turbo</b>. ¡Últimas unidades!</p>
+      <div class="big-actions">
+        <button id="adAccept" class="btn big bad">Aceptar (Pescar)</button>
+        <button id="adClose" class="btn big ok">Cerrar (Dejar Pasar)</button>
+      </div>
+      <p class="subtitle" style="margin-top:.5rem">Pista: parece <b>persuasión comercial</b>…</p>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="results" class="panel" role="dialog" aria-modal="true" aria-label="Resultados">
+    <div class="card">
+      <h2 class="hero">Resultados de la Ronda</h2>
+      <p class="subtitle" id="resMsg">—</p>
+      <div class="grid2">
+        <div class="tip">
+          <h3>Resumen</h3>
+          <p>🕸️ Peces valiosos: <b id="resGood">0</b> / 10</p>
+          <p>🌊 Clickbait evitado: <b id="resAvoid">0</b></p>
+          <p>🗑️ Basura pescada: <b id="resTrash">0</b></p>
+          <p>🔥 Mejor racha: <b id="resBest">0</b></p>
+          <p>⭐ Puntos: <b id="resScore">0</b></p>
+        </div>
+        <div class="tip">
+          <h3>Power-ups</h3>
+          <p>🔎 Lupa usados: <b id="resLupa">0</b></p>
+          <p class="subtitle">Mensaje del Capitán:<br><b id="resCap">¡Pescador Maestro de la Verdad!</b></p>
+        </div>
+      </div>
+      <div class="row" style="margin-top:.8rem">
+        <button id="retry" class="btn big">Reintentar (R)</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ============================================================
+   Pescadores de la Verdad — Juego 2D (DOM + rAF)
+   Reglas principales y señales de clickbait documentadas en el código.
+   ============================================================ */
+
+(() => {
+  const surface = document.getElementById('surface');
+  const capText = document.getElementById('capText');
+  const voiceState = document.getElementById('voiceState');
+
+  const el = id => document.getElementById(id);
+  const fmt = n => Math.max(0, Math.floor(n));
+
+  const Game = {
+    state:'BRIEFING',
+    duration: 75, // segundos (60–90 según especificación)
+    tLeft: 75,
+    score: 0, good: 0, avoided: 0, trash: 0,
+    streak: 0, bestStreak: 0,
+    paused: false,
+    inventory: {lupa:0},
+    used: {lupa:0},
+    power: {lupa:false, until:0},
+    events: {nextSurge: 15, nextAd: 12, nextBank: 28},
+    targetGood: 10, maxTrash: 5,
+    lastTS: 0,
+    fish: [], // activos en pantalla
+    queue: [], // bolsa de peces para aparecer
+    keys: {},
+    audioOn: true,
+    voiceOn: false,
+    voicesReady: false
+  };
+
+  /* =====================  Audio beeps (WebAudio)  ===================== */
+  const AudioSys = (() => {
+    const ctx = new (window.AudioContext || window.webkitAudioContext || function(){})();
+    function beep(freq=880, time=0.12, type='sine', gain=0.08){
+      if(!Game.audioOn || !ctx || !ctx.createOscillator) return;
+      const now = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.value = gain; g.gain.exponentialRampToValueAtTime(0.0001, now+time);
+      o.connect(g).connect(ctx.destination); o.start(now); o.stop(now+time);
+    }
+    return {
+      ok(){beep(880, .10, 'triangle', .08)},
+      good(){beep(1160, .14, 'square', .09)},
+      bad(){beep(220, .18, 'sawtooth', .1)}
+    }
+  })();
+
+  /* =====================  Voz (SpeechSynthesis)  ===================== */
+  function speak(text){
+    if(!Game.voiceOn || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'es-MX';
+    u.rate = 1.05; u.pitch = 1.0; u.volume = .9;
+    speechSynthesis.speak(u);
+  }
+
+  /* =====================  Partículas / Ripple  ===================== */
+  function spawnConfetti(x,y, colorList=['#8ef','#4ff','#fff','#0ff','#acf']){
+    for(let i=0;i<18;i++){
+      const d=document.createElement('div');
+      d.className='confetti';
+      d.style.left=x+'px'; d.style.top=y+'px';
+      d.style.background=colorList[i%colorList.length];
+      surface.appendChild(d);
+      const dx = (Math.random()*2-1)*120, dy = - (40 + Math.random()*80);
+      const rot = Math.random()*360;
+      d.animate([
+        {transform:`translate(0,0) rotate(0deg)`, opacity:1},
+        {transform:`translate(${dx}px,${dy}px) rotate(${rot}deg)`, opacity:0}
+      ], {duration: 700 + Math.random()*500, easing:'cubic-bezier(.2,.7,.2,1)'});
+      setTimeout(()=>d.remove(), 1300);
+    }
+  }
+  function ripple(x,y){
+    const r=document.createElement('div'); r.className='ripple';
+    r.style.left=x+'px'; r.style.top=y+'px';
+    surface.appendChild(r); setTimeout(()=>r.remove(), 730);
+  }
+
+  /* =====================  Utilidades clickbait ===================== */
+  // Heurística simple para mayúsculas/urgencia/patrocinio
+  function autoTags(title){
+    const tags = [];
+    const exc = (title.match(/!+/g)||[]).join('').length;
+    const upRatio = (title.replace(/[^A-ZÁÉÍÓÚÜÑ]/g,'').length) / Math.max(1, title.length);
+    if(exc >= 3 || /INCRE[IÍ]BLE|NO LO CREER[ÁA]S|SECRETO|FLASH|URGENTE/i.test(title)) tags.push('urgencia');
+    if(upRatio > .28 || /[A-ZÁÉÍÓÚÜÑ]{4,}/.test(title)) tags.push('mayúsculas');
+    if(/patrocinad|c[oó]digo|descuento|cup[oó]n/i.test(title)) tags.push('patrocinado');
+    if(/donaci[oó]n|ayuda|triste|😭|😢/i.test(title)) tags.push('emoción');
+    return tags;
+  }
+
+  /* =====================  Banco de peces (incluye 5 casos clave)  ===================== */
+  const baseFish = [
+    // Requeridos
+    {title:"Cómo se forman los arcoíris", type:"info", correct:"pescar", icon:"📚", hintTags:["informativo","documental"], note:"¡Gran pesca! ¡Eso es conocimiento valioso! (+2)"},
+    {title:"¡¡¡SECRETO REVELADO!!! ¡COME ESTA FRUTA Y VUÉLVETE UN SUPERHÉROE!!!", type:"clickbait", correct:"dejar", icon:"💰", hintTags:["mayúsculas","urgencia","exageración"], note:"Bien visto: era un gancho exagerado. (+1)"},
+    {title:"El GOL MÁS ESPECTACULAR de la semana", type:"entretenimiento", correct:"pescar", icon:"📚", hintTags:["deportes","exageración aceptable"], note:"Entretenimiento válido, ¡golazo! (+2)"},
+    // Influencer con comercial oculto
+    {title:"Mi rutina de mañana para ser súper productivo", type:"oculto", correct:"dejar", icon:"💰", hintTags:["influencer","posible producto"], note:"Reveló una bebida energética: intención comercial. Devuelto. (+1)"},
+    // Emocional / donación
+    {title:"Este perrito fue abandonado… 😢 Su historia te hará llorar.", type:"emocional", correct:"dejar", icon:"🎭", hintTags:["emoción","donación"], note:"La emoción también persuade. Pide ayuda a un adulto antes de donar. (+1)"},
+    // Adicionales (varios)
+    {title:"10 datos curiosos sobre las ballenas", type:"info", correct:"pescar", icon:"📚", hintTags:["lista","documental"], note:"Curiosidad útil. (+2)"},
+    {title:"¡ÚLTIMO DÍA! Código MEGA-90 para zapatillas", type:"ad", correct:"dejar", icon:"💰", hintTags:["urgencia","código","patrocinado"], note:"Buen ojo: anuncio disfrazado. (+1)"},
+    {title:"Patrocinado: La tablet que cambió mi vida", type:"ad", correct:"dejar", icon:"💰", hintTags:["patrocinado"], note:"Anuncio explícito. (+1)"},
+    {title:"Cómo se forman las olas gigantes", type:"info", correct:"pescar", icon:"📚", hintTags:["informativo"], note:"Información científica. (+2)"},
+    {title:"NO LO CREERÁS: truco para ganar siempre", type:"clickbait", correct:"dejar", icon:"💰", hintTags:["mayúsculas","promesa imposible"], note:"Promesa imposible: clickbait. (+1)"},
+    {title:"Top 5 volcanes más activos", type:"info", correct:"pescar", icon:"📚", hintTags:["lista","documental"], note:"Buen dato geográfico. (+2)"},
+    {title:"Streaming HOY: entra YA antes que cierre", type:"clickbait", correct:"dejar", icon:"💰", hintTags:["urgencia"], note:"Urgencia artificial. (+1)"},
+    {title:"Receta fácil: palomitas arcoíris", type:"entretenimiento", correct:"pescar", icon:"📚", hintTags:["entretenimiento"], note:"Entretenimiento inocente. (+2)"},
+    {title:"Cupón secreto de 70% por tiempo limitado", type:"ad", correct:"dejar", icon:"💰", hintTags:["código","urgencia"], note:"Descuento agresivo: persuasión comercial. (+1)"},
+    {title:"¿Cómo migran las tortugas marinas?", type:"info", correct:"pescar", icon:"📚", hintTags:["informativo"], note:"Conocimiento del océano. (+2)"}
+  ];
+
+  function shuffle(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+
+  /* =====================  Creación de peces DOM  ===================== */
+  let idSeq = 0;
+  function makeFish(spec, speed=40 + Math.random()*55, small=false, fast=false){
+    const dir = Math.random()<.5 ? 1 : -1; // 1= izquierda→derecha ; -1= derecha→izquierda
+    const y = 9 + Math.random()*18; // % de altura (superficie)
+    const x = dir===1? -10 : 110; // % fuera de pantalla
+    const node = document.createElement('div');
+    node.className = 'fish';
+    if(small) node.classList.add('small');
+    if(fast) node.classList.add('fast');
+
+    node.innerHTML = `${spec.icon||"📚"} <span class="t">${spec.title}</span> <span class="badge">🔎</span><div class="shadow"></div>`;
+    node.style.top = y+'%';
+    node.style.left = x+'%';
+    node.dataset.id = (++idSeq).toString();
+    node.dataset.type = spec.type;
+    node.dataset.correct = spec.correct;
+    node.dataset.title = spec.title;
+    node.dataset.note = spec.note||'';
+    node.dataset.hints = (spec.hintTags||[]).join('|');
+
+    // Acciones: abrir tarjeta de decisión
+    const openDecision = (ev)=>{
+      ev.stopPropagation();
+      if(Game.state!=='RONDA' || Game.paused) return;
+      showDecision(node);
+    };
+    node.addEventListener('click', openDecision, {passive:true});
+    node.addEventListener('touchstart', openDecision, {passive:true});
+
+    surface.appendChild(node);
+    // objeto lógico
+    const f = {
+      node, spec,
+      x, y, dir,
+      speed: speed * (Game.power.slow? 0.6 : 1),
+      alive:true,
+      small, fast
+    };
+    Game.fish.push(f);
+    return f;
+  }
+
+  /* =====================  Spawning & Eventos  ===================== */
+  function fillQueue(){
+    const extra = shuffle(baseFish.slice(5)); // deja los 5 primeros para asegurar aparición
+    Game.queue = baseFish.slice(0,5).concat(extra, extra); // suficiente para 1 ronda
+  }
+  function spawnFish(kind='normal'){
+    const spec = Game.queue.shift() || baseFish[(Math.random()*baseFish.length)|0];
+    const isSmallFast = (kind==='bank');
+    const isSurgeFast = (kind==='surge');
+    const spd = isSmallFast? 95+Math.random()*70 : isSurgeFast? 85+Math.random()*50 : 45+Math.random()*55;
+    makeFish(spec, spd, isSmallFast, isSmallFast||isSurgeFast);
+  }
+  function spawnWave(n=2, kind='normal'){
+    for(let i=0;i<n;i++){
+      setTimeout(()=>spawnFish(kind), i*300);
+    }
+  }
+  function scheduleEvents(dt){
+    Game.events.nextSurge -= dt;
+    Game.events.nextAd -= dt;
+    Game.events.nextBank -= dt;
+    if(Game.events.nextSurge<=0){
+      say("¡Marea de Titulares! Agárrate al timón.");
+      spawnWave(3,'surge');
+      Game.events.nextSurge = 15;
+    }
+    if(Game.events.nextAd<=0){
+      // Alerta Publicitaria (pop-up)
+      showAdPopup();
+      Game.events.nextAd = 18 + Math.random()*10;
+    }
+    if(Game.events.nextBank<=0){
+      // Banco Relámpago (opcional +1 c/u)
+      spawnWave(5,'bank');
+      Game.events.nextBank = 30 + Math.random()*10;
+    }
+  }
+
+  /* =====================  Lógica principal  ===================== */
+  function startRound(){
+    Game.state='RONDA';
+    Game.tLeft=Game.duration;
+    Game.score=0; Game.good=0; Game.avoided=0; Game.trash=0;
+    Game.streak=0; Game.bestStreak=0;
+    Game.inventory.lupa = 0; Game.used.lupa=0;
+    Game.power.lupa=false; Game.power.until=0;
+    Game.events.nextSurge = 8; Game.events.nextAd = 10 + Math.random()*6; Game.events.nextBank=22;
+
+    clearSurface();
+    fillQueue();
+    spawnWave(3);
+    el('time').textContent = fmt(Game.tLeft);
+    refreshHUD();
+    say("¡A pescar! Lee el cebo y decide rápido si es sabiduría o trampa.");
+    loop(performance.now());
+  }
+  function update(dt){
+    // tiempo y eventos
+    Game.tLeft -= dt;
+    if(Game.tLeft<=0){ endRound(); return; }
+    scheduleEvents(dt);
+
+    // power lupa
+    if(Game.power.lupa && performance.now()>=Game.power.until){
+      Game.power.lupa=false; el('powerLupa').classList.remove('ok'); hintAll(false);
+      say("La Lupa se ha guardado.");
+    }
+
+    // mover peces
+    for(const f of Game.fish){
+      if(!f.alive) continue;
+      f.x += f.dir * f.speed * dt / 10; // en % de ancho
+      f.node.style.left = f.x + '%';
+      // Lupa visual
+      if(Game.power.lupa){
+        const tags = (autoTags(f.spec.title)).concat(f.spec.hintTags||[]);
+        f.node.dataset.hint = 'true';
+        f.node.querySelector('.badge').textContent = tags.slice(0,2).map(t=>tagEmoji(t)).join(' ');
+        if(tags.includes('urgencia') || tags.includes('mayúsculas')) f.node.classList.add('suspicious');
+      } else {
+        f.node.dataset.hint = 'false';
+        f.node.classList.remove('suspicious');
+      }
+      if((f.dir===1 && f.x>112) || (f.dir===-1 && f.x<-12)){
+        // se fue
+        f.alive=false; f.node.remove();
+      }
+    }
+    // limpiar lista
+    Game.fish = Game.fish.filter(f=>f.alive);
+  }
+  function render(){ /* DOM actualiza en update */ }
+  function loop(ts){
+    if(Game.state!=='RONDA') return;
+    if(Game.paused){ Game.lastTS = ts; requestAnimationFrame(loop); return; }
+    const dt = Math.min(0.05, (ts - (Game.lastTS||ts))/1000);
+    Game.lastTS = ts;
+    update(dt);
+    render();
+    // spawns suaves aleatorios
+    if(Math.random()<.02) spawnFish();
+    el('time').textContent = fmt(Game.tLeft);
+    requestAnimationFrame(loop);
+  }
+
+  /* =====================  Decisión sobre un pez  ===================== */
+  let currentFishNode = null;
+  function showDecision(node){
+    currentFishNode = node;
+    const title = node.dataset.title;
+    const type = node.dataset.type;
+    const hints = (node.dataset.hints || '').split('|').filter(Boolean);
+    const auto = autoTags(title);
+    const list = Array.from(new Set([...hints, ...auto]));
+    el('decTitle').textContent = title;
+    const wrap = el('decHints'); wrap.innerHTML='';
+    for(const h of list){ const s=document.createElement('span'); s.className='hint'; s.textContent = tagEmoji(h)+' '+nice(h); wrap.appendChild(s); }
+    // notas especiales para 2 casos (influencer/emocional)
+    let extra='';
+    if(type==='oculto') extra='(Se asoma un producto energético en la descripción)';
+    if(type==='emocional') extra='(Aparecen anzuelos de donación)';
+    el('decNote').textContent = extra;
+    showPanel('decision', true);
+    say("Lee el cebo. ¿Pescas o dejas pasar?");
+  }
+  function decide(action){
+    if(!currentFishNode) return;
+    const correct = currentFishNode.dataset.correct; // 'pescar' | 'dejar'
+    const x = currentFishNode.getBoundingClientRect().left + currentFishNode.offsetWidth/2;
+    const y = currentFishNode.getBoundingClientRect().top + currentFishNode.offsetHeight/2;
+
+    if(action === correct){
+      Game.streak++; Game.bestStreak = Math.max(Game.bestStreak, Game.streak);
+      let pts = (correct==='pescar' ? 2 : 1);
+      if(Game.streak % 3 === 0){ pts += 1; // bonus racha
+        grantPowerup('lupa'); flashPill('streak');
+        say("¡Racha! El Capitán te presta la Caña con Lupa.");
+      }
+      Game.score += pts;
+      if(correct==='pescar') { Game.good++; spawnConfetti(x,y); AudioSys.good(); }
+      else { Game.avoided++; ripple(x,y); AudioSys.ok(); phrasePower(); }
+    } else {
+      Game.streak=0; Game.trash++; Game.score -= 2;
+      navigator.vibrate?.(120);
+      shake(currentFishNode); grayOut(currentFishNode);
+      AudioSys.bad();
+      say("¡Plop! Era una trampa.");
+    }
+    // retirar pez
+    currentFishNode.remove(); Game.fish.forEach(f=>{ if(f.node===currentFishNode) f.alive=false; });
+    currentFishNode = null;
+    refreshHUD();
+    hidePanel('decision');
+
+    // fin de ronda por condición
+    if(Game.good>=Game.targetGood){ endRound(true); }
+    else if(Game.trash>=Game.maxTrash){ endRound(false); }
+  }
+  function phrasePower(){
+    const lines = [
+      "Si el título exagera sin parar, es una señal para no picar.",
+      "Cuando diga 'FLASH' o '¡YA!', respira y piensa con calma.",
+      "Patrocinado o cupón = persuasión comercial."
+    ];
+    say(lines[(Math.random()*lines.length)|0]);
+  }
+
+  /* =====================  Power-ups  ===================== */
+  function grantPowerup(kind){
+    if(kind==='lupa'){
+      Game.inventory.lupa++;
+      const b=el('powerLupa'); b.disabled=false; b.textContent = `🔎 Lupa (${Game.inventory.lupa})`;
+      b.classList.add('ok');
+    }
+  }
+  function useLupa(){
+    if(Game.inventory.lupa<=0 || Game.power.lupa) return;
+    Game.inventory.lupa--; Game.used.lupa++;
+    Game.power.lupa=true; Game.power.until = performance.now()+8000; // 8 s
+    hintAll(true);
+    const b=el('powerLupa');
+    b.textContent = `🔎 Lupa (${Game.inventory.lupa})`; if(Game.inventory.lupa===0) b.classList.remove('ok');
+    say("Lupa activada: muestra pistas de urgencia, mayúsculas o patrocinio.");
+  }
+  function hintAll(on){
+    for(const f of Game.fish){ f.node.dataset.hint = on?'true':'false'; }
+  }
+
+  /* =====================  Eventos: Pop-up de Oferta  ===================== */
+  function showAdPopup(){
+    showPanel('popupAd', true);
+    say("Alerta publicitaria: ¿aceptas o cierras?");
+  }
+
+  /* =====================  UI Helpers  ===================== */
+  function nice(key){
+    return {
+      'urgencia':'urgencia',
+      'mayúsculas':'mayúsculas',
+      'patrocinado':'patrocinado',
+      'código':'código',
+      'emoción':'emoción',
+      'donación':'donación',
+      'lista':'lista',
+      'documental':'documental',
+      'promesa imposible':'promesa imposible',
+      'deportes':'deportes',
+      'exageración aceptable':'exageración aceptable',
+      'influencer':'influencer',
+      'posible producto':'posible producto',
+      'entretenimiento':'entretenimiento',
+      'informativo':'informativo'
+    }[key] || key;
+  }
+  function tagEmoji(key){
+    if(/urgencia/.test(key)) return "⏱️";
+    if(/mayúsculas/.test(key)) return "🔺";
+    if(/patrocinado|código/.test(key)) return "🏷️";
+    if(/donación|emoción/.test(key)) return "🎭";
+    if(/lista/.test(key)) return "🔢";
+    if(/documental|informativo/.test(key)) return "📚";
+    if(/influencer|producto/.test(key)) return "💰";
+    return "🔎";
+  }
+  function say(text){ capText.textContent = text; speak(text); }
+
+  function refreshHUD(){
+    el('good').textContent = Game.good;
+    el('trash').textContent = Game.trash;
+    el('streak').textContent = Game.streak;
+    el('score').textContent = Game.score;
+  }
+  function flashPill(id){
+    const p = document.getElementById(id) || el('streak');
+    const pill = p.closest('.pill');
+    pill.animate([{transform:'scale(1)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],{duration:300});
+  }
+  function shake(node){
+    node.animate([{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}],{duration:200});
+  }
+  function grayOut(node){
+    node.style.filter='grayscale(100%) brightness(.8)';
+    node.style.background='#999'; node.style.color='#111';
+  }
+  function clearSurface(){
+    surface.querySelectorAll('.fish,.confetti,.ripple').forEach(n=>n.remove());
+    Game.fish.length=0;
+  }
+
+  function showPanel(id, lock=true){
+    const p = el(id); p.style.display='grid';
+    if(lock) Game.paused = true, el('paused').style.display='none';
+  }
+  function hidePanel(id){
+    el(id).style.display='none';
+    if(Game.state==='RONDA'){ Game.paused = false }
+  }
+
+  /* =====================  Fin de Ronda  ===================== */
+  function endRound(victory){
+    Game.state='RESULTADOS';
+    showPanel('results', true);
+    const success = (victory===true) || (Game.good>=Game.targetGood);
+    const defeated = Game.trash>=Game.maxTrash;
+    const msg = success ? "¡Red completa! Atrajiste peces valiosos."
+              : defeated ? "¡Demasiada basura pescada!"
+              : "Se acabó el tiempo. Vamos por más precisión.";
+    el('resMsg').textContent = msg;
+    el('resGood').textContent = Game.good;
+    el('resAvoid').textContent = Game.avoided;
+    el('resTrash').textContent = Game.trash;
+    el('resBest').textContent = Game.bestStreak;
+    el('resScore').textContent = Game.score;
+    el('resLupa').textContent = Game.used.lupa;
+    el('resCap').textContent = success ? "¡Pescador Maestro de la Verdad!" : "Buen intento, ¡la próxima red será más sabia!";
+    say(msg+" Revisa tus señales y vuelve a intentarlo.");
+  }
+
+  /* =====================  Controles & Botones  ===================== */
+  // Inicio / Briefing
+  el('startBtn').addEventListener('click', ()=>{
+    hidePanel('briefing'); startRound();
+  });
+
+  // Decisión
+  el('btnPescar').addEventListener('click', ()=>decide('pescar'));
+  el('btnDejar').addEventListener('click', ()=>decide('dejar'));
+
+  // Pop-up de Oferta
+  el('adAccept').addEventListener('click', ()=>{
+    // Pescar anuncio = error
+    Game.trash++; Game.score -= 2; refreshHUD(); AudioSys.bad();
+    say("Era publicidad. ¡No mordamos ese anzuelo!");
+    hidePanel('popupAd');
+    if(Game.trash>=Game.maxTrash) endRound(false);
+  });
+  el('adClose').addEventListener('click', ()=>{
+    Game.avoided++; Game.score += 1; refreshHUD(); ripple(innerWidth/2, innerHeight/2); AudioSys.ok();
+    say("¡Engaño evitado! Buen autocontrol.");
+    hidePanel('popupAd');
+  });
+
+  // HUD toggles
+  el('soundToggle').addEventListener('click', ()=>{
+    Game.audioOn = !Game.audioOn; el('soundToggle').textContent = Game.audioOn? '🔊':'🔇';
+  });
+  el('voiceToggle').addEventListener('click', ()=>{
+    Game.voiceOn = !Game.voiceOn; voiceState.textContent = Game.voiceOn? 'encendida':'apagada';
+    el('voiceToggle').textContent = Game.voiceOn? '🗣️':'🤫';
+    if(Game.voiceOn) say("Voz activada. ¡Acompaño tus decisiones!");
+  });
+  el('pauseBtn').addEventListener('click', togglePause);
+  function togglePause(){
+    Game.paused = !Game.paused;
+    el('paused').style.display = Game.paused? 'grid':'none';
+    el('pauseBtn').textContent = Game.paused? '▶️':'⏸️';
+  }
+  el('glossaryToggle').addEventListener('click', ()=> {
+    const g=el('glossary'); g.style.display = g.style.display==='none' || !g.style.display? 'block':'none';
+  });
+
+  // Power-up Lupa
+  el('powerLupa').addEventListener('click', useLupa);
+
+  // Teclado
+  window.addEventListener('keydown', (e)=>{
+    if(e.key===' ') { e.preventDefault(); if(Game.state==='RONDA') togglePause(); return; }
+    if(e.key==='r' || e.key==='R') { if(Game.state!=='BRIEFING') { hidePanel('results'); startRound(); } return; }
+    if(el('decision').style.display==='grid'){
+      if(e.key==='1') decide('pescar');
+      if(e.key==='2') decide('dejar');
+      return;
+    }
+  });
+
+  // Cierre de panel de decisión al tocar fuera
+  el('decision').addEventListener('click', (ev)=>{ if(ev.target.id==='decision') hidePanel('decision'); });
+
+  // Pausa pantalla
+  el('paused').addEventListener('click', togglePause);
+
+  // Inicio automático en Briefing
+  showPanel('briefing', true);
+
+  // Reloj visual (parpadeo cuando <10s)
+  setInterval(()=>{
+    if(Game.state!=='RONDA') return;
+    const t=el('timePill');
+    if(Game.tLeft<=10){
+      t.style.background = '#ff000022';
+      t.animate([{transform:'scale(1)'},{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:500});
+    } else { t.style.background = '' }
+  }, 700);
+
+  /* =====================  Reloj maestro ===================== */
+  setInterval(()=>{
+    if(Game.state!=='RONDA' || Game.paused) return;
+    Game.tLeft -= 1;
+    if(Game.tLeft<=0){ endRound(); }
+  }, 1000);
+
+})();
+</script>
+</body>
+</html>
